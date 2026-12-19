@@ -11,12 +11,14 @@ import { emitTsSchema } from './emitTsSchema.js';
 export async function makeTsJsonSchema({
   metaData,
   schemaMetaDataMap,
+  circularImportsById,
   refHandling,
   idMapper,
   importExtension,
 }: {
   metaData: SchemaMetaData;
   schemaMetaDataMap: SchemaMetaDataMap;
+  circularImportsById: Map<string, Set<string>>;
   refHandling: RefHandling;
   idMapper: IdMapper;
   importExtension: ImportExtension;
@@ -35,6 +37,7 @@ export async function makeTsJsonSchema({
     absoluteDirName,
     importExtension,
     idMapper,
+    circularImports: new Set(circularImportsById.get(metaData.id)),
   });
 
   const deprecatedComment = isDeprecated ? '/** @deprecated */' : '';

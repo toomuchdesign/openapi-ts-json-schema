@@ -216,8 +216,10 @@ Three strategies for how `$ref`s are resolved:
 Circular references are supported:
 
 - `inline`: circular refs are replaced with `{}`
-- `import`: resolves the JSON schema but TypeScript recursion halts (`any` type, TS error 7022)
+- `import`: refs that would create an import cycle are inlined, and the repeating ref is replaced with `{}` (same output as `inline`, without the `// $ref` comments). Other refs stay imports
 - `keep`: circular refs left unresolved
+
+With `inline` and `import`, each schema in a cycle is expanded until a ref repeats, so output size grows fast with the number of schemas that reference each other: 6 schemas all referencing each other generate several MB.
 
 See [tests](https://github.com/toomuchdesign/openapi-ts-json-schema/blob/master/test/circularReference.test.ts) for details.
 

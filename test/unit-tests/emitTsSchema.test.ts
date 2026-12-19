@@ -30,6 +30,7 @@ const baseArgs = {
   absoluteDirName: ABS_DIR,
   importExtension: 'js' as const,
   idMapper: ({ id }: { id: string }) => id,
+  circularImports: new Set<string>(),
 };
 
 describe('emitTsSchema', () => {
@@ -326,6 +327,76 @@ describe('emitTsSchema', () => {
           body: 'componentsSchemasAnswer',
           imports: 'import componentsSchemasAnswer from "./Answer.js"\n',
           isImportAlias: true,
+        });
+      });
+    });
+
+    describe('on marked nodes that would be circular imports', () => {
+      const id = '/components/schemas/User';
+      function makeSelfReferencingUser() {
+        const user: Record<PropertyKey, unknown> = {
+          type: 'object',
+          [REFERENCED_SCHEMA_ID_SYMBOL]: id,
+        };
+        user['properties'] = { friend: user };
+        return user;
+      }
+
+      it('inlines them and truncates on repeat instead of importing', () => {
+        const result = emitTsSchema({
+          rootSchema: {
+            type: 'object',
+            properties: { friend: makeSelfReferencingUser() },
+          },
+          refHandling: 'import',
+          schemaMetaDataMap: new Map([[id, makeMeta({ id })]]),
+          ...baseArgs,
+          circularImports: new Set([id]),
+        });
+
+        expect(result).toEqual({
+          body: [
+            '{',
+            '"type": "object",',
+            '"properties": {',
+            '"friend": {',
+            '"type": "object",',
+            '"properties": {',
+            '"friend": {',
+            '// Circular recursion interrupted',
+            '}',
+            '}',
+            '}',
+            '}',
+            '}',
+          ].join('\n'),
+          imports: '',
+          isImportAlias: false,
+        });
+      });
+
+      it('does not emit an alias when the root would be a circular import', () => {
+        const result = emitTsSchema({
+          rootSchema: makeSelfReferencingUser(),
+          refHandling: 'import',
+          schemaMetaDataMap: new Map([[id, makeMeta({ id })]]),
+          ...baseArgs,
+          circularImports: new Set([id]),
+        });
+
+        expect(result).toEqual({
+          body: [
+            '{',
+            '"type": "object",',
+            '"properties": {',
+            '"friend": {',
+            '// Circular recursion interrupted',
+            '}',
+            '}',
+            '}',
+          ].join('\n'),
+          imports: '',
+          isImportAlias: false,
         });
       });
     });
