@@ -5,6 +5,7 @@ import type {
   SchemaMetaDataMap,
 } from '../types.js';
 import { makeTsJsonSchema } from './index.js';
+import { findCircularImports } from './makeTsJsonSchema/findCircularImports.js';
 
 /**
  * Generate the file content of all expected JSON Schema files
@@ -20,11 +21,14 @@ export async function makeSchemaFileContents({
   idMapper: IdMapper;
   importExtension: ImportExtension;
 }) {
+  const circularImportsById = findCircularImports(schemaMetaDataMap);
+
   for (const [_, metaData] of schemaMetaDataMap) {
     if (metaData.shouldBeGenerated) {
       const fileContent = await makeTsJsonSchema({
         metaData,
         schemaMetaDataMap,
+        circularImportsById,
         refHandling,
         idMapper,
         importExtension,
