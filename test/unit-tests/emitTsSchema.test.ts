@@ -213,11 +213,25 @@ describe('emitTsSchema', () => {
       });
 
       it('tracks repeated ids separately for each branch and each schema', () => {
-        const a: Record<PropertyKey, unknown> = {
+        type ReferencedSchema = {
+          name: string;
+          next?: ReferencedSchema | Record<string, never>;
+          [REFERENCED_SCHEMA_ID_SYMBOL]: string;
+        };
+        type EmittedSchema = {
+          name: string;
+          next?: EmittedSchema | Record<string, never>;
+        };
+        type EmittedResult = {
+          left: EmittedSchema;
+          right: EmittedSchema;
+        };
+
+        const a: ReferencedSchema = {
           name: 'a',
           [REFERENCED_SCHEMA_ID_SYMBOL]: 'a',
         };
-        const b: Record<PropertyKey, unknown> = {
+        const b: ReferencedSchema = {
           name: 'b',
           [REFERENCED_SCHEMA_ID_SYMBOL]: 'b',
           next: a,
@@ -232,21 +246,21 @@ describe('emitTsSchema', () => {
           circularRefMaxDepth: 2,
         });
 
-        const chain = {
+        const chain: EmittedSchema = {
           name: 'a',
           next: {
             name: 'b',
             next: { name: 'a', next: { name: 'b', next: {} } },
           },
         };
-        expect(
-          JSON.parse(
-            result.body.replaceAll('// Circular recursion interrupted', ''),
-          ),
-        ).toEqual({
+        const actual: EmittedResult = JSON.parse(
+          result.body.replaceAll('// Circular recursion interrupted', ''),
+        );
+        const expected: EmittedResult = {
           left: chain,
           right: chain,
-        });
+        };
+        expect(actual).toEqual(expected);
       });
     });
 

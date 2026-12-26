@@ -57,15 +57,13 @@ import {
 export async function openapiToTsJsonSchema(
   options: Options,
 ): Promise<ReturnPayload> {
+  const { circularRefMaxDepth: defaultedCircularRefMaxDepth = 1 } = options;
   const optionsWithDefaults: OptionsWithDefaults = {
     refHandling: 'import',
     importExtension: 'js',
     idMapper: ({ id }) => id,
     ...options,
-    circularRefMaxDepth:
-      options.circularRefMaxDepth === undefined
-        ? 1
-        : options.circularRefMaxDepth,
+    circularRefMaxDepth: defaultedCircularRefMaxDepth,
     // Defensive copy: prevents plugin onInit hooks from mutating the caller's plugins array
     plugins: [...(options.plugins ?? [])],
     targets: {
