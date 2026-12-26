@@ -10,16 +10,6 @@ import {
   makeTestOutputPath,
 } from './test-utils/index.js';
 
-type EmptySchema = Record<string, never>;
-type UserSchema = {
-  type: 'object';
-  properties: { friend: UserSchema | EmptySchema };
-};
-type CalendarSchema = {
-  type: 'object';
-  properties: { owner: UserSchema };
-};
-
 describe('Circular reference', () => {
   describe('circularRefMaxDepth', () => {
     it.each(['import', 'inline'] as const)(
@@ -37,37 +27,32 @@ describe('Circular reference', () => {
           silent: true,
         });
 
-        const user = (friend: UserSchema | EmptySchema): UserSchema => ({
+        const user = (friend: object) => ({
           type: 'object',
           properties: { friend },
         });
 
-        const userWithOneExpansion = user({});
-        const userWithTwoExpansions = user(userWithOneExpansion);
-        const userWithThreeExpansions = user(userWithTwoExpansions);
-        const userWithFourExpansions = user(userWithThreeExpansions);
-        const actualUserSchema = (await importNativeEsm({
-          outputPath,
-          schemaPath: 'components/schemas/User',
-        })) as UserSchema;
-        const expectedUserSchema: UserSchema = userWithFourExpansions;
-        expect(actualUserSchema).toEqual(expectedUserSchema);
+        expect(
+          await importNativeEsm({
+            outputPath,
+            schemaPath: 'components/schemas/User',
+          }),
+        ).toEqual(user(user(user(user({})))));
 
-        const actualCalendarSchema = (await importNativeEsm({
+        const calendar = await importNativeEsm({
           outputPath,
           schemaPath: 'components/schemas/Calendar',
-        })) as CalendarSchema;
-        const expectedCalendarSchema: CalendarSchema = {
+        });
+        expect(calendar).toEqual({
           type: 'object',
           properties: {
-            // The imported User module's unmarked root does not count toward its recursion depth.
             owner:
+              // The imported User module's unmarked root doesn't count toward expansion depth.
               refHandling === 'import'
-                ? userWithFourExpansions
-                : userWithThreeExpansions,
+                ? user(user(user(user({}))))
+                : user(user(user({}))),
           },
-        };
-        expect(actualCalendarSchema).toEqual(expectedCalendarSchema);
+        });
       },
     );
 
