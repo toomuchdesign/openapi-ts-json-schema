@@ -21,6 +21,7 @@ import {
   convertOpenApiDocumentDefinitionsToJsonSchema,
   convertOpenApiPathsParameters,
   formatTypeScript,
+  isObject,
   makeId,
   makeRelativeImportPath,
   makeSchemaFileContents,
@@ -131,11 +132,10 @@ export async function openapiToTsJsonSchema(
 
   await clearFolder(outputPath);
 
-  const openApiParser = new $RefParser();
-  const jsonSchemaParser = new $RefParser();
+  const openApiParser = new $RefParser<OpenApiDocument>();
+  const jsonSchemaParser = new $RefParser<OpenApiDocument>();
 
   // Resolve and inline external $ref definitions
-  // @ts-expect-error @apidevtools/json-schema-ref-parser is meant for JSON schemas but here we use it with OAS documents
   const bundledOpenApiDocument: OpenApiDocument =
     await openApiParser.bundle(openApiDocumentPath);
 
@@ -156,24 +156,38 @@ export async function openapiToTsJsonSchema(
   > = new Map();
 
   // Inline and collect internal $ref definitions
-  // @ts-expect-error @apidevtools/json-schema-ref-parser is meant for JSON schemas but here we use it with OAS documents
   const dereferencedOpenApiDocument: OpenApiDocument =
     await jsonSchemaParser.dereference(patchedOpenApiDocument, {
       dereference: {
-        // @ts-expect-error onDereference seems not to be properly typed
         onDereference: (ref, inlinedSchema) => {
+          if (!isObject(inlinedSchema)) {
+            throw new Error(
+              `[openapi-ts-json-schema] Cannot annotate resolved $ref "${ref}" because it does not resolve to an object.`,
+            );
+          }
+
           const id = refToId(ref);
 
           // Keep track of inlined refs
           if (!inlinedRefs.has(id)) {
+            const openApiDefinition = openApiParser.$refs.get(ref);
+            const jsonSchemaDefinition = jsonSchemaParser.$refs.get(ref);
+
+            if (
+              !isObject(openApiDefinition) ||
+              !isObject(jsonSchemaDefinition)
+            ) {
+              throw new Error(
+                `[openapi-ts-json-schema] Cannot collect resolved $ref "${ref}" because it does not resolve to an object.`,
+              );
+            }
+
             // Shallow copy the ref schema to avoid the mutations below
             inlinedRefs.set(id, {
-              // @ts-expect-error Spread types may only be created from object types
-              openApiDefinition: openApiParser.$refs.get(ref),
+              openApiDefinition: openApiDefinition as OpenApiObject,
               jsonSchema: {
-                // @ts-expect-error Spread types may only be created from object types
-                ...jsonSchemaParser.$refs.get(ref),
-              },
+                ...jsonSchemaDefinition,
+              } as JSONSchema,
             });
           }
 
