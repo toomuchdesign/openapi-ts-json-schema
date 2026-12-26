@@ -14,6 +14,7 @@ const FLAG_ARG_NAMES = [
   'output',
   'import-extension',
   'ref-handling',
+  'circular-ref-max-depth',
   'silent',
 ] as const;
 
@@ -64,6 +65,11 @@ export const cliCommand = defineCommand({
       options: REF_HANDLING_VALUES,
       description: 'Strategy for $ref processing.',
     },
+    'circular-ref-max-depth': {
+      type: 'string',
+      description:
+        'Maximum expansions of a referenced schema per ancestor path.',
+    },
     silent: {
       type: 'boolean',
       description: 'Suppress logging output.',
@@ -104,6 +110,10 @@ export const cliCommand = defineCommand({
         importExtension: args.importExtension,
         // @ts-expect-error citty's camelCase arg accessors widen enum values; runtime is constrained by REF_HANDLING_VALUES
         refHandling: args.refHandling,
+        circularRefMaxDepth:
+          args.circularRefMaxDepth === undefined
+            ? undefined
+            : Number(args.circularRefMaxDepth),
         silent: args.silent,
       };
     }

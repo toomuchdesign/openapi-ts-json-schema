@@ -41,7 +41,7 @@ Before the emitter runs, schemas are dereferenced via `@apidevtools/json-schema-
   - `keep` → emit `{ $ref: <idMapper(id)> }` directly, preserving the reference as a literal in the generated source.
   - `inline` → ignore the marker and recurse into the node like any other object, inlining its contents at the call site.
 - **Primitive** (`string`, `number`, `boolean`, `null`, `undefined`) → `JSON.stringify(value)`.
-- **Cycle** (node already on the ancestor chain) → emit `{}` to short-circuit infinite recursion.
+- **Cycle** (a referenced id has reached `circularRefMaxDepth` expansions on the ancestor chain) → emit `{}` to short-circuit infinite recursion. Counts are per id and per path; the default is 1.
 - **Array / object** → recurse over entries, prepending any `LEADING_COMMENT_SYMBOL` text as a `//` comment inside the object literal.
 
 After the walk, collected imports are rendered as a leading import block by `renderImports`.

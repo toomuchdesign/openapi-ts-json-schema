@@ -121,6 +121,15 @@ export type Options = {
   refHandling?: RefHandling;
 
   /**
+   * Maximum expansions of each referenced schema along an ancestor path before
+   * a repeating circular reference is replaced with `{}`. Applies to `import`
+   * and `inline`; must be a positive safe integer.
+   *
+   * @default 1
+   */
+  circularRefMaxDepth?: number;
+
+  /**
    * Function mapping internal schema id strings to custom `$id` or import names.
    *
    * @default ({ id }) => id
@@ -131,7 +140,11 @@ export type Options = {
 export type OptionsWithDefaults = Merge<
   SetRequired<
     Options,
-    'refHandling' | 'importExtension' | 'idMapper' | 'plugins'
+    | 'refHandling'
+    | 'importExtension'
+    | 'idMapper'
+    | 'plugins'
+    | 'circularRefMaxDepth'
   >,
   {
     targets: Required<Options['targets']>;

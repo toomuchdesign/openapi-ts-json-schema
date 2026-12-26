@@ -31,6 +31,7 @@ const baseArgs = {
   importExtension: 'js' as const,
   idMapper: ({ id }: { id: string }) => id,
   circularImports: new Set<string>(),
+  circularRefMaxDepth: 1,
 };
 
 describe('emitTsSchema', () => {
@@ -208,6 +209,43 @@ describe('emitTsSchema', () => {
           ].join('\n'),
           imports: '',
           isImportAlias: false,
+        });
+      });
+
+      it('tracks repeated ids separately for each branch and each schema', () => {
+        const a: Record<PropertyKey, unknown> = {
+          name: 'a',
+          [REFERENCED_SCHEMA_ID_SYMBOL]: 'a',
+        };
+        const b: Record<PropertyKey, unknown> = {
+          name: 'b',
+          [REFERENCED_SCHEMA_ID_SYMBOL]: 'b',
+          next: a,
+        };
+        a['next'] = b;
+
+        const result = emitTsSchema({
+          rootSchema: { left: a, right: a },
+          refHandling: 'inline',
+          schemaMetaDataMap: new Map(),
+          ...baseArgs,
+          circularRefMaxDepth: 2,
+        });
+
+        const chain = {
+          name: 'a',
+          next: {
+            name: 'b',
+            next: { name: 'a', next: { name: 'b', next: {} } },
+          },
+        };
+        expect(
+          JSON.parse(
+            result.body.replaceAll('// Circular recursion interrupted', ''),
+          ),
+        ).toEqual({
+          left: chain,
+          right: chain,
         });
       });
     });

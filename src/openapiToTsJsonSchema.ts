@@ -62,6 +62,10 @@ export async function openapiToTsJsonSchema(
     importExtension: 'js',
     idMapper: ({ id }) => id,
     ...options,
+    circularRefMaxDepth:
+      options.circularRefMaxDepth === undefined
+        ? 1
+        : options.circularRefMaxDepth,
     // Defensive copy: prevents plugin onInit hooks from mutating the caller's plugins array
     plugins: [...(options.plugins ?? [])],
     targets: {
@@ -97,8 +101,15 @@ export async function openapiToTsJsonSchema(
     refHandling,
     importExtension,
     idMapper,
+    circularRefMaxDepth,
     targets,
   } = optionsWithDefaults;
+
+  if (!Number.isSafeInteger(circularRefMaxDepth) || circularRefMaxDepth < 1) {
+    throw new Error(
+      '[openapi-ts-json-schema] "circularRefMaxDepth" must be a positive safe integer.',
+    );
+  }
 
   if (
     targets.collections.length === 0 &&
@@ -308,6 +319,7 @@ export async function openapiToTsJsonSchema(
     schemaMetaDataMap,
     idMapper,
     importExtension,
+    circularRefMaxDepth,
   });
 
   // Execute plugins onBeforeSaveFile method
