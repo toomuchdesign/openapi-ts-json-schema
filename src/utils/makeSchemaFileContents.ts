@@ -15,11 +15,13 @@ export async function makeSchemaFileContents({
   refHandling,
   idMapper,
   importExtension,
+  circularRefMaxDepth,
 }: {
   schemaMetaDataMap: SchemaMetaDataMap;
   refHandling: RefHandling;
   idMapper: IdMapper;
   importExtension: ImportExtension;
+  circularRefMaxDepth: number;
 }) {
   const circularImportsById = findCircularImports(schemaMetaDataMap);
 
@@ -32,6 +34,7 @@ export async function makeSchemaFileContents({
         refHandling,
         idMapper,
         importExtension,
+        circularRefMaxDepth,
       });
 
       metaData.fileContent = fileContent;
