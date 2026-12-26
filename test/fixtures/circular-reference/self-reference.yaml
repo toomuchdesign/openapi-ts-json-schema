@@ -1,0 +1,19 @@
+openapi: 3.0.3
+info:
+  title: title
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    User:
+      type: object
+      properties:
+        friend:
+          $ref: '#/components/schemas/User'
+    Calendar:
+      type: object
+      properties:
+        owner:
+          $ref: '#/components/schemas/User'
+    UserAlias:
+      $ref: '#/components/schemas/User'

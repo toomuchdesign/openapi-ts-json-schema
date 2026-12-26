@@ -11,6 +11,10 @@ env:
 jobs:
   test-and-build:
     runs-on: ${{ matrix.os }}
+    # GitHub is short of hosted macOS runners: macOS jobs often wait ~15 minutes
+    # and get cancelled before any step runs. Don't let them fail CI.
+    # https://github.com/actions/runner/issues/4833
+    continue-on-error: ${{ matrix.os == 'macOS-latest' }}
 
     strategy:
       matrix:

@@ -4,7 +4,11 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { openapiToTsJsonSchema } from '../src/index.js';
-import { fixturesPath, makeTestOutputPath } from './test-utils/index.js';
+import {
+  fixturesPath,
+  importNativeEsm,
+  makeTestOutputPath,
+} from './test-utils/index.js';
 
 describe('Circular reference', () => {
   describe('"refHandling" option', () => {
@@ -134,10 +138,39 @@ describe('Circular reference', () => {
           expect.stringContaining(expectedInlinedRef),
         );
       });
+
+      it('Counts an inlined self-reference from its first occurrence', async () => {
+        const { outputPath } = await openapiToTsJsonSchema({
+          openApiDocument: path.resolve(
+            fixturesPath,
+            'circular-reference/self-reference.yaml',
+          ),
+          outputPath: makeTestOutputPath('circular-inline-self'),
+          targets: {
+            collections: ['components.schemas'],
+          },
+          refHandling: 'inline',
+          silent: true,
+        });
+
+        // One level less than "import", where Calendar imports User.ts,
+        // whose own root doesn't count towards the truncation
+        expect(
+          await importNativeEsm({
+            outputPath,
+            schemaPath: 'components/schemas/Calendar',
+          }),
+        ).toEqual({
+          type: 'object',
+          properties: {
+            owner: { type: 'object', properties: { friend: {} } },
+          },
+        });
+      });
     });
 
     describe('import', () => {
-      it('Generates expected schema', async () => {
+      it('Inlines refs that would be circular imports and loads in native ESM', async () => {
         const { outputPath } = await openapiToTsJsonSchema({
           openApiDocument: path.resolve(
             fixturesPath,
@@ -151,40 +184,165 @@ describe('Circular reference', () => {
           silent: true,
         });
 
-        const januarySchema = await import(
-          path.resolve(outputPath, 'components/schemas/January')
-        );
-
-        expect(januarySchema.default).toEqual({
-          description: 'January description',
+        const truncatedFebruary = {
+          description: 'February description',
           type: 'object',
           properties: {
-            nextMonth: {
-              description: 'February description',
+            previousMonth: {
+              description: 'January description',
               type: 'object',
               properties: {
-                // Node.js seems to stop resolution recursion
-                previousMonth: undefined,
-              },
-            },
-            nextMonthTwo: {
-              description: 'February description',
-              type: 'object',
-              properties: {
-                // Node.js seems to stop resolution recursion
-                previousMonth: undefined,
-              },
-            },
-            nextMonthThree: {
-              description: 'February description',
-              type: 'object',
-              properties: {
-                // Node.js seems to stop resolution recursion
-                previousMonth: undefined,
+                nextMonth: {},
+                nextMonthTwo: {},
+                nextMonthThree: {},
               },
             },
           },
+        };
+
+        expect(
+          await importNativeEsm({
+            outputPath,
+            schemaPath: 'components/schemas/January',
+          }),
+        ).toEqual({
+          description: 'January description',
+          type: 'object',
+          properties: {
+            nextMonth: truncatedFebruary,
+            nextMonthTwo: truncatedFebruary,
+            nextMonthThree: truncatedFebruary,
+          },
         });
+
+        const actualJanuarySchemaAsText = await fs.readFile(
+          path.resolve(outputPath, 'components/schemas/January.ts'),
+          { encoding: 'utf8' },
+        );
+        const expectedJanuarySchemaAsText = `const schema = {
+  description: "January description",
+  type: "object",
+  properties: {
+    nextMonth: {
+      description: "February description",
+      type: "object",
+      properties: {
+        previousMonth: {
+          description: "January description",
+          type: "object",
+          properties: {
+            nextMonth: {
+              // Circular recursion interrupted
+            },
+            nextMonthTwo: {
+              // Circular recursion interrupted
+            },
+            nextMonthThree: {
+              // Circular recursion interrupted
+            },
+          },
+        },
+      },
+    },
+    nextMonthTwo: {
+      description: "February description",
+      type: "object",
+      properties: {
+        previousMonth: {
+          description: "January description",
+          type: "object",
+          properties: {
+            nextMonth: {
+              // Circular recursion interrupted
+            },
+            nextMonthTwo: {
+              // Circular recursion interrupted
+            },
+            nextMonthThree: {
+              // Circular recursion interrupted
+            },
+          },
+        },
+      },
+    },
+    nextMonthThree: {
+      description: "February description",
+      type: "object",
+      properties: {
+        previousMonth: {
+          description: "January description",
+          type: "object",
+          properties: {
+            nextMonth: {
+              // Circular recursion interrupted
+            },
+            nextMonthTwo: {
+              // Circular recursion interrupted
+            },
+            nextMonthThree: {
+              // Circular recursion interrupted
+            },
+          },
+        },
+      },
+    },
+  },
+} as const;
+export default schema;
+`;
+        expect(actualJanuarySchemaAsText).toBe(expectedJanuarySchemaAsText);
+      });
+
+      it('Inlines self-references and keeps imports from outside the cycle', async () => {
+        const { outputPath } = await openapiToTsJsonSchema({
+          openApiDocument: path.resolve(
+            fixturesPath,
+            'circular-reference/self-reference.yaml',
+          ),
+          outputPath: makeTestOutputPath('circular-import-self'),
+          targets: {
+            collections: ['components.schemas'],
+          },
+          refHandling: 'import',
+          silent: true,
+        });
+
+        const truncatedUser = {
+          type: 'object',
+          properties: {
+            friend: { type: 'object', properties: { friend: {} } },
+          },
+        };
+
+        expect(
+          await importNativeEsm({
+            outputPath,
+            schemaPath: 'components/schemas/User',
+          }),
+        ).toEqual(truncatedUser);
+
+        expect(
+          await importNativeEsm({
+            outputPath,
+            schemaPath: 'components/schemas/Calendar',
+          }),
+        ).toEqual({ type: 'object', properties: { owner: truncatedUser } });
+
+        const calendarSchemaAsText = await fs.readFile(
+          path.resolve(outputPath, 'components/schemas/Calendar.ts'),
+          { encoding: 'utf8' },
+        );
+        expect(calendarSchemaAsText).toContain(
+          'import componentsSchemasUser from "./User.js"',
+        );
+
+        const userAliasSchemaAsText = await fs.readFile(
+          path.resolve(outputPath, 'components/schemas/UserAlias.ts'),
+          { encoding: 'utf8' },
+        );
+        expect(userAliasSchemaAsText).toContain(
+          'const schema = componentsSchemasUser;',
+        );
       });
     });
 

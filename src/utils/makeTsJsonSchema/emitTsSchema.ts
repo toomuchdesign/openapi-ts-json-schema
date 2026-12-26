@@ -20,6 +20,7 @@ type EmitContext = {
   absoluteDirName: string;
   importExtension: ImportExtension;
   idMapper: IdMapper;
+  circularImports: ReadonlySet<string>;
 };
 
 /**
@@ -84,7 +85,7 @@ function emitNodeString({
 
   // Handling a previously inlined dereferenced node
   if (id) {
-    if (ctx.refHandling === 'import') {
+    if (ctx.refHandling === 'import' && !ctx.circularImports.has(id)) {
       return registerImport(id, ctx);
     }
 
@@ -93,9 +94,10 @@ function emitNodeString({
       return `{ $ref: ${JSON.stringify(ctx.idMapper({ id }))} }`;
     }
 
-    // refHandling === 'inline': only id-bearing nodes can produce cycles, so
-    // detect them here and emit the truncation annotated with the schema's
-    // own id. Preserve any leading $ref comment attached to the node.
+    // "inline" mode, or an "import" mode ref that would be a circular import:
+    // only id-bearing nodes can produce cycles, so detect them here and emit
+    // the truncation annotated with the schema's own id. Preserve any leading
+    // $ref comment attached to the node.
     if (ancestorIds.has(id)) {
       const leading = renderLeadingComment(
         // @ts-expect-error node is currently unknown, but the presence of an id guarantees it's a record with symbol-keyed properties
@@ -173,6 +175,8 @@ function renderImports(imports: Map<string, EmittedImport>): string {
  * - In "inline" mode, a cycle between dereferenced schemas is short-circuited
  *   the second time the same id appears in the active ancestor chain; the
  *   truncation is annotated with that id.
+ * - In "import" mode, refs in `circularImports` would create a circular ES
+ *   module import, so they are inlined and truncated like in "inline" mode.
  * - Leading comments attached via LEADING_COMMENT_SYMBOL
  *   are rendered as JS comments inside the relevant object literal.
  */
@@ -183,6 +187,7 @@ export function emitTsSchema({
   absoluteDirName,
   importExtension,
   idMapper,
+  circularImports,
 }: {
   rootSchema: unknown;
   refHandling: RefHandling;
@@ -190,6 +195,7 @@ export function emitTsSchema({
   absoluteDirName: string;
   importExtension: ImportExtension;
   idMapper: IdMapper;
+  circularImports: ReadonlySet<string>;
 }): { body: string; imports: string; isImportAlias: boolean } {
   const ctx: EmitContext = {
     refHandling,
@@ -198,10 +204,14 @@ export function emitTsSchema({
     absoluteDirName,
     importExtension,
     idMapper,
+    circularImports,
   };
 
+  const rootId = getId(rootSchema);
   const isImportAlias =
-    refHandling === 'import' && getId(rootSchema) !== undefined;
+    refHandling === 'import' &&
+    rootId !== undefined &&
+    !circularImports.has(rootId);
 
   const body = emitNodeString({
     node: rootSchema,

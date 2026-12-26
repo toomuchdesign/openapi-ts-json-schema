@@ -37,7 +37,7 @@ Before the emitter runs, schemas are dereferenced via `@apidevtools/json-schema-
 `emitTsSchema` performs a single recursive walk that returns `{ body, imports, isImportAlias }`. For each node:
 
 - **Symbol-marked node** (was a `$ref`): behaviour depends on `refHandling`:
-  - `import` → resolve the id against `schemaMetaDataMap`, cache an import entry keyed by id, and emit the imported identifier at the reference site. Imports are deduplicated per file.
+  - `import` → resolve the id against `schemaMetaDataMap`, cache an import entry keyed by id, and emit the imported identifier at the reference site. Imports are deduplicated per file. When importing the target would be circular (same strongly connected component as the file's schema, computed once by `findCircularImports`), the node is inlined like in `inline` mode instead, because a circular ES module import throws a TDZ `ReferenceError` at load time.
   - `keep` → emit `{ $ref: <idMapper(id)> }` directly, preserving the reference as a literal in the generated source.
   - `inline` → ignore the marker and recurse into the node like any other object, inlining its contents at the call site.
 - **Primitive** (`string`, `number`, `boolean`, `null`, `undefined`) → `JSON.stringify(value)`.
@@ -49,6 +49,17 @@ After the walk, collected imports are rendered as a leading import block by `ren
 ### Alias re-exports
 
 When a top-level schema is itself a pure alias (e.g. `Foo: { $ref: '#/components/schemas/Bar' }`), the dereferenced root node carries `REFERENCED_SCHEMA_ID_SYMBOL`. The emitter detects this via `isImportAlias` (only meaningful in `import` mode) and `makeTsJsonSchema/index.ts` skips the trailing `as const` so the file becomes a clean re-export of the imported identifier.
+
+### Circular references and module loading
+
+`import` mode can't emit modules that import each other in a cycle: every generated module builds its schema object while loading, and no module system can hand out a value that doesn't exist yet. See [#717](https://github.com/toomuchdesign/openapi-ts-json-schema/issues/717).
+
+- **ESM** (native Node, `tsc --module nodenext`): Node first links every module in the graph, then evaluates dependencies before the modules importing them. In a cycle, the entry module's dependency runs first and reads the entry's default export before it is initialized: `ReferenceError: Cannot access '...' before initialization`. `export default { ... }` behaves the same as `const schema = ...; export default schema`. Which binding throws depends on the entry module.
+- **CJS** (`tsc --module commonjs`, the former `moduleSystem: "cjs"` option): `require` runs a file immediately. A module that is still loading returns its partially filled `module.exports` (`{}`), so `.default` is `undefined`. Nothing throws apart from a Node warning, and Ajv rejects the schema (`must be object,boolean`). Which property is missing depends on the entry module.
+- **Vitest and esbuild** rewrite `export default schema` to a `var`, so they produce `undefined` instead of the ESM error. `test/test-utils/importNativeEsm.ts` loads generated files with Node's own loader to catch this.
+- **Reading lazily** (a getter returning the imported schema) avoids both errors in both systems, because ESM imports are live bindings and CJS shares the `exports` object. The result is a truly circular object, though: `JSON.stringify` throws and Ajv overflows the stack.
+
+A cyclic `$ref` has no finite JSON representation, so the cycle has to be broken at generation time. `findCircularImports` finds schemas that import each other (strongly connected components of the import graph), and the emitter inlines refs between them instead of importing them.
 
 ## Shared OpenAPI parameters
 
