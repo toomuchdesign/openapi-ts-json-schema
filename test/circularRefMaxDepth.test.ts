@@ -30,18 +30,18 @@ describe('circularRefMaxDepth', () => {
         properties: { friend },
       });
 
-      expect(
-        await importNativeEsm({
-          outputPath,
-          schemaPath: 'components/schemas/User',
-        }),
-      ).toEqual(user(user(user(user({})))));
+      const actualUserSchema = await importNativeEsm({
+        outputPath,
+        schemaPath: 'components/schemas/User',
+      });
+      const expectedUserSchema = user(user(user(user({}))));
+      expect(actualUserSchema).toEqual(expectedUserSchema);
 
-      const calendar = await importNativeEsm({
+      const actualCalendarSchema = await importNativeEsm({
         outputPath,
         schemaPath: 'components/schemas/Calendar',
       });
-      expect(calendar).toEqual({
+      const expectedCalendarSchema = {
         type: 'object',
         properties: {
           owner:
@@ -50,7 +50,8 @@ describe('circularRefMaxDepth', () => {
               ? user(user(user(user({}))))
               : user(user(user({}))),
         },
-      });
+      };
+      expect(actualCalendarSchema).toEqual(expectedCalendarSchema);
     },
   );
 
