@@ -213,11 +213,6 @@ describe('emitTsSchema', () => {
       });
 
       it('tracks repeated ids separately for each branch and each schema', () => {
-        type ReferencedSchema = {
-          name: string;
-          next?: ReferencedSchema | Record<string, never>;
-          [REFERENCED_SCHEMA_ID_SYMBOL]: string;
-        };
         type EmittedSchema = {
           name: string;
           next?: EmittedSchema | Record<string, never>;
@@ -227,11 +222,11 @@ describe('emitTsSchema', () => {
           right: EmittedSchema;
         };
 
-        const a: ReferencedSchema = {
+        const a: Record<PropertyKey, unknown> = {
           name: 'a',
           [REFERENCED_SCHEMA_ID_SYMBOL]: 'a',
         };
-        const b: ReferencedSchema = {
+        const b: Record<PropertyKey, unknown> = {
           name: 'b',
           [REFERENCED_SCHEMA_ID_SYMBOL]: 'b',
           next: a,
