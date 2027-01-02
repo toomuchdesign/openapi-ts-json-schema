@@ -15,6 +15,7 @@ export async function makeTsJsonSchema({
   refHandling,
   idMapper,
   importExtension,
+  circularRefMaxDepth,
 }: {
   metaData: SchemaMetaData;
   schemaMetaDataMap: SchemaMetaDataMap;
@@ -22,6 +23,7 @@ export async function makeTsJsonSchema({
   refHandling: RefHandling;
   idMapper: IdMapper;
   importExtension: ImportExtension;
+  circularRefMaxDepth: number;
 }): Promise<string> {
   const { originalSchema, absoluteDirName, openApiDefinition } = metaData;
 
@@ -38,6 +40,7 @@ export async function makeTsJsonSchema({
     importExtension,
     idMapper,
     circularImports: new Set(circularImportsById.get(metaData.id)),
+    circularRefMaxDepth,
   });
 
   const deprecatedComment = isDeprecated ? '/** @deprecated */' : '';

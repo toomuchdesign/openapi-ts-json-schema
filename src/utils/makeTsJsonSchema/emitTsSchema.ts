@@ -21,6 +21,7 @@ type EmitContext = {
   importExtension: ImportExtension;
   idMapper: IdMapper;
   circularImports: ReadonlySet<string>;
+  circularRefMaxDepth: number;
 };
 
 /**
@@ -69,8 +70,7 @@ function registerImport(id: string, ctx: EmitContext): string {
  * arrays, and objects. `ancestorIds` tracks the active chain of id-bearing
  * (dereferenced-ref) ancestors — those are the only nodes that can introduce
  * cycles, since the ref-parser is what shares schema instances across the tree.
- * When a id reappears in its own ancestor chain the recursion short-circuits
- * with a comment that names the offending schema directly.
+ * The number of occurrences of each id on that chain limits recursion.
  */
 function emitNodeString({
   node,
@@ -79,9 +79,10 @@ function emitNodeString({
 }: {
   node: unknown;
   ctx: EmitContext;
-  ancestorIds: Set<string>;
+  ancestorIds: Map<string, number>;
 }): string {
   const id = getId(node);
+  const ancestorCount = id ? (ancestorIds.get(id) ?? 0) : 0;
 
   // Handling a previously inlined dereferenced node
   if (id) {
@@ -96,9 +97,8 @@ function emitNodeString({
 
     // "inline" mode, or an "import" mode ref that would be a circular import:
     // only id-bearing nodes can produce cycles, so detect them here and emit
-    // the truncation annotated with the schema's own id. Preserve any leading
-    // $ref comment attached to the node.
-    if (ancestorIds.has(id)) {
+    // the truncation. Preserve any leading $ref comment attached to the node.
+    if (ancestorCount >= ctx.circularRefMaxDepth) {
       const leading = renderLeadingComment(
         // @ts-expect-error node is currently unknown, but the presence of an id guarantees it's a record with symbol-keyed properties
         node,
@@ -119,7 +119,7 @@ function emitNodeString({
   }
 
   if (id) {
-    ancestorIds.add(id);
+    ancestorIds.set(id, ancestorCount + 1);
   }
 
   let result: string;
@@ -144,7 +144,8 @@ function emitNodeString({
   }
 
   if (id) {
-    ancestorIds.delete(id);
+    if (ancestorCount === 0) ancestorIds.delete(id);
+    else ancestorIds.set(id, ancestorCount);
   }
   return result;
 }
@@ -172,9 +173,8 @@ function renderImports(imports: Map<string, EmittedImport>): string {
  * - Inlined refs marked with REFERENCED_SCHEMA_ID_SYMBOL become either identifier
  *   references (refHandling: "import") or "{ $ref: ... }" literals
  *   (refHandling: "keep"). In "inline" mode the marker drives cycle detection.
- * - In "inline" mode, a cycle between dereferenced schemas is short-circuited
- *   the second time the same id appears in the active ancestor chain; the
- *   truncation is annotated with that id.
+ * - In "inline" mode, repeated ids are short-circuited after the configured
+ *   number of expansions in the active ancestor chain.
  * - In "import" mode, refs in `circularImports` would create a circular ES
  *   module import, so they are inlined and truncated like in "inline" mode.
  * - Leading comments attached via LEADING_COMMENT_SYMBOL
@@ -188,6 +188,7 @@ export function emitTsSchema({
   importExtension,
   idMapper,
   circularImports,
+  circularRefMaxDepth,
 }: {
   rootSchema: unknown;
   refHandling: RefHandling;
@@ -196,6 +197,7 @@ export function emitTsSchema({
   importExtension: ImportExtension;
   idMapper: IdMapper;
   circularImports: ReadonlySet<string>;
+  circularRefMaxDepth: number;
 }): { body: string; imports: string; isImportAlias: boolean } {
   const ctx: EmitContext = {
     refHandling,
@@ -205,6 +207,7 @@ export function emitTsSchema({
     importExtension,
     idMapper,
     circularImports,
+    circularRefMaxDepth,
   };
 
   const rootId = getId(rootSchema);
@@ -216,7 +219,7 @@ export function emitTsSchema({
   const body = emitNodeString({
     node: rootSchema,
     ctx,
-    ancestorIds: new Set(),
+    ancestorIds: new Map(),
   });
   const imports = renderImports(ctx.imports);
 

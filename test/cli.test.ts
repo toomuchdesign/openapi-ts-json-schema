@@ -35,6 +35,8 @@ describe('CLI', () => {
           'ts',
           '--ref-handling',
           'inline',
+          '--circular-ref-max-depth',
+          '2',
           '--silent',
         ],
       });
@@ -49,6 +51,7 @@ describe('CLI', () => {
         outputPath,
         importExtension: 'ts',
         refHandling: 'inline',
+        circularRefMaxDepth: 2,
         silent: true,
       });
 
@@ -91,6 +94,7 @@ describe('CLI', () => {
         outputPath,
         importExtension: undefined,
         refHandling: undefined,
+        circularRefMaxDepth: undefined,
         silent: true,
       });
     });
@@ -101,6 +105,21 @@ describe('CLI', () => {
           rawArgs: ['--collections', 'components.schemas'],
         }),
       ).rejects.toThrow(/--input is required/);
+    });
+
+    it('rejects invalid circular reference depth', async () => {
+      await expect(
+        runCommand(cliCommand, {
+          rawArgs: [
+            '--input',
+            'nonexistent.yaml',
+            '--circular-ref-max-depth',
+            'abc',
+          ],
+        }),
+      ).rejects.toThrow(
+        '"circularRefMaxDepth" must be a positive safe integer',
+      );
     });
   });
 
@@ -137,6 +156,21 @@ describe('CLI', () => {
         await expect(
           runCommand(cliCommand, {
             rawArgs: ['--config', '/nonexistent/config.ts', '--input', 'foo'],
+          }),
+        ).rejects.toThrow(
+          /--config cannot be combined with other option flags/,
+        );
+      });
+
+      it('rejects a depth flag with --config', async () => {
+        await expect(
+          runCommand(cliCommand, {
+            rawArgs: [
+              '--config',
+              '/nonexistent/config.ts',
+              '--circular-ref-max-depth',
+              '2',
+            ],
           }),
         ).rejects.toThrow(
           /--config cannot be combined with other option flags/,
